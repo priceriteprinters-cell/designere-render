@@ -66,8 +66,15 @@ def cPh(k):
     z = .08 + .10 * k
     return bez_pts((-1.15, .60, z), (-1.32, .60, z), (-1.30, .38, z), (-1.125, .38, z))
 def cPortObc(): return bez_pts(PORT, vadd(PORT, (.02, -.14, -.22)), (-1.80, .62, .62), vadd(OBCC, (0, .05, .13)))
-def cObcPack(): return bez_pts(vadd(OBCC, (.14, 0, .06)), (-1.35, .62, .52), (-1.00, .36, .52), (PX0 - .02, .24, .52))
-def cPortPack(): return bez_pts(PORT, (-1.60, .86, .80), (-1.05, .42, .62), (PX0 - .02, .24, .60))
+def _chain(*segs):
+    out = []
+    for sg in segs: out += sg if not out else sg[1:]
+    return out
+# charging cables run along the far side (behind the drive unit) so they never cross the motor close-up
+def cObcPack(): return _chain(bez_pts(vadd(OBCC, (.14, .02, .0)), (-1.55, .62, .30), (-1.45, .74, -.20), (-1.25, .74, -.38), 16),
+                              bez_pts((-1.25, .74, -.38), (-1.0, .74, -.38), (-.80, .40, -.38), (PX0 - .02, .24, -.38), 16))
+def cPortPack(): return _chain(bez_pts(PORT, (-1.86, .84, .55), (-1.62, .80, .05), (-1.40, .80, -.46), 16),
+                               bez_pts((-1.40, .80, -.46), (-1.05, .80, -.46), (-.80, .40, -.46), (PX0 - .02, .24, -.46), 16))
 
 # ---- section windows (seconds) ----
 def xray_at(t):   # 0 = painted body, 1 = x-ray body

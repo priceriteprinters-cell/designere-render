@@ -254,10 +254,11 @@ def ghost_wrap(g, sh, k=1.0):
     lw = g.node("ShaderNodeLayerWeight", Blend=.35)
     tr = g.node("ShaderNodeBsdfTransparent").outputs[0]
     gl = g.node("ShaderNodeBsdfGlossy", Color=(1, 1, 1, 1), Roughness=.10).outputs[0]
-    fres = g.math("MULTIPLY", lw.outputs["Fresnel"], .20 * k)
+    front = g.math("SUBTRACT", 1.0, g.node("ShaderNodeNewGeometry").outputs["Backfacing"])   # far side of the shell stays clear
+    fres = g.math("MULTIPLY", g.math("MULTIPLY", lw.outputs["Fresnel"], .20 * k), front)
     shell = g.mixs(tr, gl, fres)
     em = g.node("ShaderNodeEmission", Color=(.42, .66, 1.0, 1))
-    g.set(em.inputs["Strength"], g.math("MULTIPLY", g.math("POWER", lw.outputs["Facing"], 4.0), .22 * k))
+    g.set(em.inputs["Strength"], g.math("MULTIPLY", g.math("MULTIPLY", g.math("POWER", lw.outputs["Facing"], 4.0), .22 * k), front))
     shell = g.addsh(shell, em.outputs[0])
     return g.mixs(sh, shell, xr)
 
@@ -322,14 +323,14 @@ def M_emit_key(name, col, fn, base=(.02, .02, .02, 1), rough=.3):
     b = g.bsdf(**{"Base Color": base, "Roughness": rough, "Emission Color": col, "Emission Strength": s})
     return g.finish(b.outputs[0])
 
-def M_flow(name, col_a, col_b, amt_fn, phase_fn, mix_fn, dens=7.0, strength=14.0, sharp=6.0):
+def M_flow(name, col_a, col_b, amt_fn, phase_fn, mix_fn, dens=7.0, strength=7.0, sharp=8.0):
     """transparent sleeve with travelling emissive pulses (UV.x = arc length in metres)."""
     g = G(name)
     u = g.sep(g.tc().outputs["UV"])[0]
     ph = g.keyval("phase", phase_fn); amt = g.keyval("amt", amt_fn); mx = g.keyval("mix", mix_fn)
     x = g.math("SUBTRACT", g.math("MULTIPLY", u, dens), ph)
     wave = g.math("POWER", g.math("ADD", g.math("MULTIPLY", g.math("SINE", g.math("MULTIPLY", x, 2 * math.pi)), .5), .5), sharp)
-    fac = g.math("MULTIPLY", g.math("ADD", g.math("MULTIPLY", wave, .9), .1), amt, clamp=True)
+    fac = g.math("MULTIPLY", wave, amt, clamp=True)
     col = g.mixc(col_a, col_b, mx)
     em = g.node("ShaderNodeEmission", Color=col, Strength=strength).outputs[0]
     tr = g.node("ShaderNodeBsdfTransparent").outputs[0]
@@ -408,7 +409,7 @@ def build_materials():
     key(g.nt, f'nodes["{t["mapping"].name}"].inputs[1].default_value', 0, lambda f: C.ang_at(f) * C.WR * .30)  # texture space = 0.30 * world
     X, Y, Z = g.sep(g.tc().outputs["Object"])
     dist = g.math("SQRT", g.math("ADD", g.math("MULTIPLY", X, X), g.math("MULTIPLY", Y, Y)))
-    fadek = g.ss(dist, 3.5, 11.0)
+    fadek = g.ss(dist, 3.2, 9.5)
     col = g.mixc(g.mixc(t["color"], (.055, .056, .06, 1), 1.0, "MULTIPLY"), (.002, .002, .0025, 1), fadek)
     rough = g.remap(t["rough"], 0, 1, .04, .30)
     b = g.bsdf(**{"Base Color": col, "Roughness": rough, "Specular IOR Level": .5})
@@ -854,7 +855,7 @@ def plug_mesh(mb, scale, dc):
     mb.cyl(hb + V((0, -.075 * s, .045 * s)), hb + V((0, -.12 * s, .07 * s)), .02 * s, .012 * s, n=20)
 def build_chargers(M, port_hit, port_n):
     sets = {}
-    for name, base0, dc in (("AC", B(*C.ACPOST), False), ("DC", B(*C.DCPOST), True)):
+    def _station(name, base0, dc):     # a function so every closure below binds this station's values
         root = empty(f"{name}Station", base0)
         on = (lambda f: 0.0 if 44.6 <= T(f) <= 50.86 else 1.0) if not dc else (lambda f: 0.0 if 50.86 <= T(f) <= 57.6 else 1.0)
         f_ref = int(48 * FPS) if not dc else int(53 * FPS)
@@ -948,6 +949,8 @@ def build_chargers(M, port_hit, port_n):
         for p in parts:
             key(p, "hide_render", 0, on, "CONSTANT")
         sets[name] = (root, plug, cob)
+    _station("AC", B(*C.ACPOST), False)
+    _station("DC", B(*C.DCPOST), True)
     return sets
 
 # ------------------------------------------------------------------ energy flows
@@ -969,7 +972,7 @@ def build_flows(M):
                 acc += v / FPS; arr.append(acc)
             cache[k] = arr
         arr = cache[k]; return lambda f: arr[min(max(f, 0), len(arr) - 1)]
-    def flow(name, pts, r, ca, cb, amt, ph, mixf, dens=7.0, strength=14.0):
+    def flow(name, pts, r, ca, cb, amt, ph, mixf, dens=7.0, strength=7.0):
         m = M_flow(name, ca, cb, amt, ph, mixf, dens, strength)
         mb = MB(); mb.tube(pts, r, 10); o = mb.obj(name, [m], smooth=True)
         o.visible_shadow = False
@@ -989,11 +992,11 @@ def build_flows(M):
         for a, b in zip(pts[:-1], pts[1:]):
             for i in range(12): dense.append(V(a).lerp(V(b), i / 12))
         dense.append(V(pts[-1]))
-        flow(f"FlowMech{sd:+d}", dense, .032, WARM, GREEN, drive_amt, phase(4.0, "dr"), fr, 6.0, 10.0)
+        flow(f"FlowMech{sd:+d}", dense, .032, WARM, GREEN, drive_amt, phase(4.0, "dr"), fr, 6.0, 6.0)
     fac = lambda f: C.fac_at(T(f)); fdc = lambda f: C.fdc_at(T(f))
     flow("FlowPortObc", [B(*p) for p in C.cPortObc()], .019, CYAN, CYAN, fac, phase(4.0, "ac"), lambda f: 0.0, 9.0)
     flow("FlowObcPack", [B(*p) for p in C.cObcPack()], .021, GOLD, GOLD, fac, phase(4.0, "ac"), lambda f: 0.0, 8.0)
-    flow("FlowPortPack", [B(*p) for p in C.cPortPack()], .026, GOLD, GOLD, fdc, phase(9.0, "dc"), lambda f: 0.0, 8.0, 18.0)
+    flow("FlowPortPack", [B(*p) for p in C.cPortPack()], .026, GOLD, GOLD, fdc, phase(9.0, "dc"), lambda f: 0.0, 8.0, 9.0)
     # plug cables: rubber with travelling pulses (Generated.x runs 0..1 along the curve)
     for nm, colr, fnamt, ph in (("cable_ac", CYAN, fac, phase(.6, "ac")), ("cable_dc", GOLD, fdc, phase(1.3, "dc"))):
         g = G(nm.upper()); t = g.tex("rubber", 1.0, "Generated", "FLAT")
@@ -1031,7 +1034,7 @@ def build_world():
 
 def area(name, loc, rot, sx, sy, power, col=(1, 1, 1)):
     ld = bpy.data.lights.new(name, "AREA"); ld.shape = "RECTANGLE"; ld.size = sx; ld.size_y = sy; ld.energy = power; ld.color = col
-    try: ld.spread = math.radians(90)
+    try: ld.spread = math.radians({"KeySoftbox": 65, "BackStrip": 45, "FrontStrip": 45}.get(name, 60))
     except Exception: pass
     o = bpy.data.objects.new(name, ld); COLL.objects.link(o); o.location = loc; o.rotation_euler = rot
     o.visible_camera = False
@@ -1041,8 +1044,8 @@ def build_lights():
     area("KeySoftbox", (0.2, 0, 4.6), (0, 0, 0), 5.5, 2.4, 520, (1.0, .97, .93))
     area("RimL", (-.5, -4.2, 1.9), (math.radians(68), 0, 0), 7.0, .5, 520, (.86, .92, 1.0))
     area("RimR", (-.5, 4.2, 1.9), (math.radians(-68), 0, 0), 7.0, .5, 420, (.86, .92, 1.0))
-    area("BackStrip", (-6.0, 0, 2.2), (0, math.radians(-70), 0), .5, 5.0, 260, (1.0, .9, .8))
-    area("FrontStrip", (6.0, 0, 2.2), (0, math.radians(70), 0), .5, 5.0, 70, (.9, .95, 1.0))
+    area("BackStrip", (-5.0, 0, 2.4), (0, math.radians(-62), 0), .5, 4.0, 90, (1.0, .9, .8))
+    area("FrontStrip", (5.0, 0, 2.4), (0, math.radians(62), 0), .5, 4.0, 50, (.9, .95, 1.0))
 
 def build_floor(M):
     mb = MB(); s = 40
