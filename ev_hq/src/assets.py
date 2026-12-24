@@ -20,14 +20,15 @@ PH_TEX = {"floor": ("garage_floor", "2k")}
 PH_HDRI = [("studio_small_04", "2k")]
 UA = {"User-Agent": "designere-render/1.0 (+github actions)"}
 
-def get(url, tries=5):
+def get(url, tries=4, fatal=True):
     for i in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=45) as r:
                 return r.read()
         except Exception as e:
-            print("retry", url, e, file=sys.stderr); time.sleep(3 + 4 * i)
-    raise SystemExit("download failed: " + url)
+            print("retry", url, e, file=sys.stderr); time.sleep(2 + 5 * i)
+    if fatal: raise SystemExit("download failed: " + url)
+    return None
 
 def main(D):
     os.makedirs(D, exist_ok=True)
@@ -35,7 +36,12 @@ def main(D):
         out = os.path.join(D, key)
         if os.path.exists(os.path.join(out, "color.jpg")): continue
         os.makedirs(out, exist_ok=True)
-        z = zipfile.ZipFile(io.BytesIO(get(f"https://ambientcg.com/get?file={aid}_{res}-JPG.zip")))
+        data = None
+        for r_ in (res, "1K" if res != "1K" else "2K"):
+            data = get(f"https://ambientcg.com/get?file={aid}_{r_}-JPG.zip", fatal=False)
+            if data: break
+        if not data: raise SystemExit("download failed: ambientCG " + aid)
+        z = zipfile.ZipFile(io.BytesIO(data))
         for n in z.namelist():
             low = n.lower()
             for tag, dst in (("_color", "color"), ("_roughness", "rough"), ("_normalgl", "normal"), ("_metalness", "metal")):

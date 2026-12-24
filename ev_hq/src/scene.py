@@ -15,7 +15,7 @@ COUNT = int(argv[1]) if len(argv) > 1 else 1
 OUTDIR = argv[2] if len(argv) > 2 else "/tmp/evhq_frames"
 W = int(os.environ.get("WIDTH", 1080)); H = int(os.environ.get("HEIGHT", 1920))
 ASSETS = os.environ.get("ASSET_DIR", os.path.join(C.ROOT, ".assets"))
-SAMPLES = int(os.environ.get("SAMPLES", 96))
+SAMPLES = int(os.environ.get("SAMPLES", 48))
 RSCALE = int(os.environ.get("RSCALE", 100))
 DENOISE = os.environ.get("DENOISE", "1") == "1"
 MBLUR = os.environ.get("MBLUR", "1") == "1"
@@ -200,14 +200,14 @@ class G:
         n = s.N.new("ShaderNodeAddShader"); s.L.new(a, n.inputs[0]); s.L.new(b, n.inputs[1]); return n.outputs[0]
     def sep(s, vec):
         n = s.N.new("ShaderNodeSeparateXYZ"); s.set(n.inputs[0], vec); return n.outputs
-    def tex(s, key_, scale=1.0, coord="Object", proj="BOX", blend=.3, rot=(0, 0, 0), loc=(0, 0, 0)):
+    def tex(s, key_, scale=1.0, coord="Object", proj="BOX", blend=.3, rot=(0, 0, 0), loc=(0, 0, 0), only=None):
         mp = s.N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (scale, scale, scale)
         mp.inputs["Rotation"].default_value = rot; mp.inputs["Location"].default_value = loc
         s.L.new(s.tc().outputs[coord], mp.inputs["Vector"])
         res = {"mapping": mp}
         for nm, cs in (("color", "sRGB"), ("rough", "Non-Color"), ("normal", "Non-Color"), ("metal", "Non-Color")):
             p = os.path.join(ASSETS, key_, nm + ".jpg")
-            if not os.path.exists(p): continue
+            if not os.path.exists(p) or (only is not None and nm not in only): continue
             t = s.N.new("ShaderNodeTexImage"); t.image = img(p, cs)
             t.projection = proj if coord != "UV" else "FLAT"; t.projection_blend = blend
             s.L.new(mp.outputs["Vector"], t.inputs["Vector"]); res[nm] = t.outputs["Color"]
@@ -228,8 +228,11 @@ class G:
 
 def pbr(name, key_, scale=1.0, tint=(1, 1, 1, 1), rough=(0.0, 1.0), metal=None, nstr=1.0, aniso=0.0, coat=0.0,
         coat_r=.05, coord="Object", proj="BOX", spec=.5, emis=None, extra_bump=None, ghost=False, ret_g=False):
-    g = G(name); t = g.tex(key_, scale, coord, proj)
-    col = g.mixc(t["color"], tint, 1.0, "MULTIPLY") if tint != (1, 1, 1, 1) else t["color"]
+    g = G(name)
+    pure_metal = metal is not None and metal >= 1.0
+    t = g.tex(key_, scale, coord, proj, only=("rough", "normal") if pure_metal else ("color", "rough", "normal") if metal is not None else None)
+    if pure_metal: col = tint
+    else: col = g.mixc(t["color"], tint, 1.0, "MULTIPLY") if tint != (1, 1, 1, 1) else t["color"]
     r = g.remap(t["rough"], 0, 1, rough[0], rough[1]) if "rough" in t else rough[0]
     n = g.nmap(t["normal"], nstr) if "normal" in t else None
     if extra_bump is not None: n = extra_bump(g, n)
@@ -282,11 +285,13 @@ def M_paint():
     vor = g.node("ShaderNodeTexVoronoi", Vector=ob, Scale=2600.0)
     flake_h = vor.outputs["Distance"]
     nb = g.bump(flake_h, .22, .00015)
-    fcol = g.mixc((.010, .019, .040, 1), (.05, .08, .14, 1), g.math("POWER", vor.outputs["Color"], 1.0), "MIX")
+    fcol = g.mixc((.0045, .009, .020, 1), (.020, .034, .062, 1), g.math("POWER", vor.outputs["Color"], 1.0), "MIX")
     noise = g.node("ShaderNodeTexNoise", Vector=ob, Scale=3.0, Detail=4.0)
-    cr = g.remap(noise.outputs["Fac"], .3, .7, .015, .045)
-    paint = g.bsdf(**{"Base Color": fcol, "Metallic": .82, "Roughness": .34, "Coat Weight": 1.0, "Coat Roughness": cr,
-                      "Coat IOR": 1.5, "Specular IOR Level": .5}); g.L.new(nb, paint.inputs["Normal"])
+    cr = g.remap(noise.outputs["Fac"], .3, .7, .012, .035)
+    peel = g.node("ShaderNodeTexNoise", Vector=ob, Scale=420.0, Detail=2.0)
+    cn = g.bump(peel.outputs["Fac"], .035, .0005)
+    paint = g.bsdf(**{"Base Color": fcol, "Metallic": .88, "Roughness": .24, "Coat Weight": 1.0, "Coat Roughness": cr,
+                      "Coat IOR": 1.5, "Specular IOR Level": .5}); g.L.new(nb, paint.inputs["Normal"]); g.L.new(cn, paint.inputs["Coat Normal"])
     t = g.tex("plastic_dark", 2.0)
     plast = g.bsdf(**{"Base Color": g.mixc(t["color"], (.30, .30, .32, 1), 1.0, "MULTIPLY"), "Roughness": g.remap(t["rough"], 0, 1, .38, .62)})
     g.L.new(g.nmap(t["normal"], .6), plast.inputs["Normal"])
@@ -356,7 +361,7 @@ def build_materials():
         v = g.math("FRACT", g.math("ADD", g.math("MULTIPLY", ang, 72 / (2 * math.pi)), g.math("MULTIPLY", g.math("ABSOLUTE", Y), 6.0)))
         sipe = g.math("MULTIPLY", g.ss(g.math("ABSOLUTE", g.math("SUBTRACT", v, .5)), .40, .47), msk)
         return g.bump(sipe, .6, .002, n)
-    M["tyre"] = pbr("TyreRubber", "rubber", 8.0, (.30, .30, .31, 1), (.62, .9), metal=0.0, nstr=.7, spec=.35, extra_bump=tread)
+    M["tyre"] = pbr("TyreRubber", "rubber", 8.0, (.10, .10, .105, 1), (.55, .85), metal=0.0, nstr=.7, spec=.35, extra_bump=tread)
     M["rim"] = pbr("AlloyRim", "steel", 3.0, (.34, .35, .37, 1), (.16, .30), metal=1.0, nstr=.25, coat=.6, coat_r=.08)
     M["rimlip"] = pbr("MachinedLip", "alu_brushed", 6.0, (.95, .95, .96, 1), (.10, .22), metal=1.0, nstr=.3, aniso=.6)
     M["disc"] = pbr("BrakeDisc", "steel_blue", 4.0, (.70, .70, .72, 1), (.22, .40), metal=1.0, nstr=.5, aniso=.5)
@@ -431,7 +436,7 @@ def chaikin(P, it=3):
     return P
 TOP = chaikin([(2.36, .60), (2.30, .78), (2.12, .87), (1.6, .94), (1.08, 1.02), (.80, 1.16), (.35, 1.41), (-.10, 1.465),
                (-.85, 1.405), (-1.42, 1.18), (-1.80, 1.07), (-2.20, 1.02), (-2.36, .86)])
-BOT = chaikin([(2.36, .40), (2.15, .29), (1.85, .255), (-1.90, .255), (-2.20, .29), (-2.36, .42)], 2)
+BOT = chaikin([(2.36, .36), (2.15, .23), (1.85, .185), (-1.90, .185), (-2.20, .23), (-2.36, .40)], 2)
 def interp(P, x):
     P = sorted(P)
     if x <= P[0][0]: return P[0][1]
@@ -730,8 +735,9 @@ def build_drivetrain(M):
             pts = [base + V((.055 * math.cos(i * .35), .055 * math.sin(i * .35), .38 * i / 125)) for i in range(126)]
             sp.tube(pts, .0075, 8, caps=True, uvlen=False)
             sp.cyl(base + V((0, 0, -.06)), base + V((0, 0, .44)), .018, n=16, m=1)
-            sp.cyl(V((ax, sd * .70, C.WR)), V((ax + .30, sd * .25, C.WR - .03)), .012, n=10, m=1)
-            sp.cyl(V((ax, sd * .70, C.WR + .12)), V((ax - .28, sd * .30, C.WR + .14)), .011, n=10, m=1)
+            dx = 1.0 if ax > 0 else -1.0     # links run away from the drive unit
+            sp.cyl(V((ax, sd * .70, C.WR - .04)), V((ax + dx * .32, sd * .30, C.WR - .07)), .012, n=10, m=1)
+            sp.cyl(V((ax, sd * .70, C.WR + .12)), V((ax + dx * .28, sd * .34, C.WR + .14)), .011, n=10, m=1)
     sp.obj("Suspension", [M["steel"], M["cast"]], sharp=50)
     # ---------------- inverter (lid removed)
     ix, iy, iz = B(*C.INV)
@@ -1026,11 +1032,11 @@ def area(name, loc, rot, sx, sy, power, col=(1, 1, 1)):
     return o
 
 def build_lights():
-    area("KeySoftbox", (0.2, 0, 4.6), (0, 0, 0), 5.5, 2.4, 800, (1.0, .97, .93))
+    area("KeySoftbox", (0.2, 0, 4.6), (0, 0, 0), 5.5, 2.4, 520, (1.0, .97, .93))
     area("RimL", (-.5, -4.2, 1.9), (math.radians(68), 0, 0), 7.0, .5, 520, (.86, .92, 1.0))
     area("RimR", (-.5, 4.2, 1.9), (math.radians(-68), 0, 0), 7.0, .5, 420, (.86, .92, 1.0))
     area("BackStrip", (-6.0, 0, 2.2), (0, math.radians(-70), 0), .5, 5.0, 260, (1.0, .9, .8))
-    area("FrontStrip", (6.0, 0, 2.2), (0, math.radians(70), 0), .5, 5.0, 200, (.9, .95, 1.0))
+    area("FrontStrip", (6.0, 0, 2.2), (0, math.radians(70), 0), .5, 5.0, 70, (.9, .95, 1.0))
 
 def build_floor(M):
     mb = MB(); s = 40
@@ -1061,16 +1067,16 @@ def setup_render():
     r.engine = "CYCLES"; cy.device = "CPU"
     r.resolution_x = W; r.resolution_y = H; r.resolution_percentage = RSCALE
     r.fps = FPS; SC.frame_start = FIRST; SC.frame_end = FIRST + COUNT - 1
-    cy.samples = SAMPLES; cy.use_adaptive_sampling = True; cy.adaptive_threshold = .02; cy.adaptive_min_samples = 24
+    cy.samples = SAMPLES; cy.use_adaptive_sampling = True; cy.adaptive_threshold = float(os.environ.get("ATHRESH", .04)); cy.adaptive_min_samples = 12
     cy.use_denoising = DENOISE
     if DENOISE:
         try: cy.denoiser = "OPENIMAGEDENOISE"; cy.denoising_input_passes = "RGB_ALBEDO_NORMAL"; cy.denoising_prefilter = "ACCURATE"
         except Exception as e: print("denoiser:", e)
-    cy.max_bounces = 8; cy.diffuse_bounces = 3; cy.glossy_bounces = 4; cy.transmission_bounces = 4
-    cy.transparent_max_bounces = 24; cy.volume_bounces = 0
-    cy.caustics_reflective = False; cy.caustics_refractive = False; cy.blur_glossy = 1.0
-    cy.sample_clamp_indirect = 6.0; cy.use_animated_seed = True
-    try: cy.use_light_tree = True
+    cy.max_bounces = 5; cy.diffuse_bounces = 2; cy.glossy_bounces = 2; cy.transmission_bounces = 2
+    cy.transparent_max_bounces = 16; cy.volume_bounces = 0
+    cy.caustics_reflective = False; cy.caustics_refractive = False; cy.blur_glossy = 1.5
+    cy.sample_clamp_indirect = 3.0; cy.sample_clamp_direct = 0.0; cy.use_animated_seed = True
+    try: cy.use_light_tree = False
     except Exception: pass
     r.use_motion_blur = MBLUR; r.motion_blur_shutter = .5
     r.use_persistent_data = True
@@ -1094,14 +1100,17 @@ def setup_render():
     gl = nt.nodes.new("CompositorNodeGlare")
     try: gl.glare_type = "BLOOM"
     except Exception: gl.glare_type = "FOG_GLOW"
-    gl.quality = "HIGH"; gl.threshold = 4.0; gl.mix = -.85
-    try: gl.size = 7
+    gl.glare_type = "FOG_GLOW"; gl.quality = "HIGH"; gl.threshold = 6.0; gl.mix = -.9
+    try: gl.size = 6
     except Exception: pass
     nt.links.new(rl.outputs["Image"], gl.inputs["Image"]); nt.links.new(gl.outputs["Image"], comp.inputs["Image"])
 
 # ------------------------------------------------------------------ build
 M = build_materials()
 build_flows(M)
+for m_ in bpy.data.materials:
+    try: m_.cycles.emission_sampling = "NONE"
+    except Exception: pass
 build_world(); build_lights(); build_floor(M)
 body = build_body(M); body_details(M, body)
 build_wheels(M); build_drivetrain(M)
