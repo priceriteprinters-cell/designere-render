@@ -1,0 +1,62 @@
+name: make_blend
+# Builds a self-contained, script-free .blend (SheepIt) from a project's scene.py, then verifies it by rendering
+# 2 frames from the .blend with autoexec OFF and comparing them to the scene.py render of the same video frames.
+on:
+  workflow_dispatch:
+    inputs:
+      project: { description: "Project folder", required: false, default: "ev_hq", type: string }
+      first:   { description: "First video frame", required: false, default: "0", type: string }
+      count:   { description: "Frames (blend frames 1..count)", required: false, default: "150", type: string }
+      verify:  { description: "Video frames to verify (space separated, within range)", required: false, default: "0 120", type: string }
+      name:    { description: "Output .blend name (no extension)", required: false, default: "ev_5s_test", type: string }
+permissions:
+  contents: read
+jobs:
+  blend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env: { WIDTH: "1080", HEIGHT: "1920", FPS: "30" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: "${{ inputs.project }}\nfarm", sparse-checkout-cone-mode: true }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.farm-cache
+          key: farm-${{ inputs.project }}-${{ runner.os }}-${{ hashFiles(format('{0}/cache.key', inputs.project)) }}
+      - run: bash farm/install.sh "${{ inputs.project }}"
+      - name: Build
+        working-directory: ${{ inputs.project }}
+        run: bash build.sh
+      - name: Make .blend
+        working-directory: ${{ inputs.project }}
+        run: |
+          set -euo pipefail
+          export ASSET_DIR="$HOME/.farm-cache/assets"; BL="$(cat .blender_path)"; O="$RUNNER_TEMP/out"; mkdir -p "$O"
+          "$BL" -b -noaudio -P sheepit/make_blend.py -- "${{ inputs.first }}" "${{ inputs.count }}" "$RUNNER_TEMP/scratch" "$O/${{ inputs.name }}.blend" 2>&1 | grep -vE "^Fra:|^ *$" | tail -n 80
+          ls -la "$O"; test -s "$O/${{ inputs.name }}.blend"
+          "$BL" -b -Y "$O/${{ inputs.name }}.blend" -P sheepit/inspect_blend.py 2>&1 | grep -E "INSPECT|Error|rror" || true
+      - name: Verify (scene.py reference vs .blend with scripts disabled)
+        working-directory: ${{ inputs.project }}
+        run: |
+          set -euo pipefail
+          export ASSET_DIR="$HOME/.farm-cache/assets"; BL="$(cat .blender_path)"; O="$RUNNER_TEMP/out"; V="$O/verify"; mkdir -p "$V/ref" "$V/blend"
+          FARGS=""
+          for v in ${{ inputs.verify }}; do
+            T0=$(date +%s)
+            "$BL" -b -noaudio -P src/scene.py -- "$v" 1 "$V/ref" > "$V/ref_$v.log" 2>&1 || { tail -n 40 "$V/ref_$v.log"; exit 1; }
+            grep -E "^frame |scene built" "$V/ref_$v.log" || true; echo "ref $v: $(( $(date +%s) - T0 )) s"
+            FARGS="$FARGS -f $(( v - ${{ inputs.first }} + 1 ))"
+          done
+          T0=$(date +%s)
+          "$BL" -b -Y --python-use-system-env -noaudio "$O/${{ inputs.name }}.blend" -o "$V/blend/b_#####" -F PNG $FARGS > "$V/blend.log" 2>&1 || { tail -n 40 "$V/blend.log"; exit 1; }
+          grep -E "Saved|rror|autoexec|script" "$V/blend.log" | grep -v "^Fra:" || true; echo "blend render: $(( $(date +%s) - T0 )) s"
+          for v in ${{ inputs.verify }}; do
+            b=$(( v - ${{ inputs.first }} + 1 ))
+            python3 sheepit/compare.py "$V/ref/f_$(printf %05d $v).png" "$V/blend/b_$(printf %05d $b).png" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          ls -la "$V"/*/
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ inputs.name }}-blend", path: "${{ runner.temp }}/out/${{ inputs.name }}.blend", retention-days: 5, compression-level: 0, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ inputs.name }}-verify", path: "${{ runner.temp }}/out/verify", retention-days: 5, if-no-files-found: warn }
