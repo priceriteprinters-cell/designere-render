@@ -61,6 +61,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: "${{ inputs.project }}\nfarm", sparse-checkout-cone-mode: true }
+      - name: Cache (optional; enabled when the project has cache.key, path ~/.farm-cache)
+        if: hashFiles(format('{0}/cache.key', inputs.project)) != ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.farm-cache
+          key: farm-${{ inputs.project }}-${{ runner.os }}-${{ hashFiles(format('{0}/cache.key', inputs.project)) }}
       - name: Install
         run: bash farm/install.sh "${{ inputs.project }}"
       - name: Build

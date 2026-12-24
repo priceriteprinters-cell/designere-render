@@ -1,0 +1,97 @@
+{
+ "fps": 30,
+ "end": 62.5,
+ "frames": 1875,
+ "vo_start": [
+  0.4,
+  5.6,
+  7.6,
+  12.6,
+  16.9,
+  22.5,
+  25.3,
+  32.9,
+  39.1,
+  45.9,
+  50.9,
+  56.0
+ ],
+ "vo_dur": [
+  4.946,
+  1.133,
+  4.7,
+  3.564,
+  5.35,
+  2.033,
+  6.734,
+  5.295,
+  5.887,
+  4.655,
+  4.072,
+  3.832
+ ],
+ "vo_text": [
+  "No engine. No gears to shift. No exhaust. So how does an electric car move?",
+  "Let's look inside.",
+  "It starts with the battery pack: hundreds of cells, grouped into modules, in the floor.",
+  "Together they store energy at around 400 volts DC.",
+  "The motor needs AC, so the inverter switches the DC into three-phase alternating current.",
+  "Its frequency sets the motor's speed.",
+  "In the motor, the stator coils create a rotating magnetic field that pulls the rotor around, with instant torque.",
+  "A single-speed reduction gear multiplies that torque and drives the axle and the wheels.",
+  "Lift off, and the motor becomes a generator. Regenerative braking sends energy back to the battery.",
+  "At home, AC power goes through the onboard charger, which converts it to DC.",
+  "A DC fast charger bypasses it, and feeds the battery directly.",
+  "Battery, inverter, motor, gear. That's how an electric car works."
+ ],
+ "sections": [
+  [
+   1,
+   0.0,
+   7.2,
+   "Hook"
+  ],
+  [
+   2,
+   7.2,
+   16.6,
+   "Battery pack"
+  ],
+  [
+   3,
+   16.6,
+   24.9,
+   "Inverter"
+  ],
+  [
+   4,
+   24.9,
+   32.5,
+   "Electric motor"
+  ],
+  [
+   5,
+   32.5,
+   38.8,
+   "Reduction gear"
+  ],
+  [
+   6,
+   38.8,
+   45.5,
+   "Regenerative braking"
+  ],
+  [
+   7,
+   45.5,
+   55.6,
+   "Charging"
+  ],
+  [
+   8,
+   55.6,
+   62.5,
+   "Close & end card"
+  ]
+ ]
+}

@@ -1,0 +1,79 @@
+{
+ "voice": "am_michael",
+ "speed": 1.15,
+ "sr": 24000,
+ "lines": [
+  {
+   "i": 0,
+   "sec": 1,
+   "text": "No engine. No gears to shift. No exhaust. So how does an electric car move?",
+   "dur": 4.946
+  },
+  {
+   "i": 1,
+   "sec": 1,
+   "text": "Let's look inside.",
+   "dur": 1.133
+  },
+  {
+   "i": 2,
+   "sec": 2,
+   "text": "It starts with the battery pack: hundreds of cells, grouped into modules, in the floor.",
+   "dur": 4.7
+  },
+  {
+   "i": 3,
+   "sec": 2,
+   "text": "Together they store energy at around 400 volts DC.",
+   "dur": 3.564
+  },
+  {
+   "i": 4,
+   "sec": 3,
+   "text": "The motor needs AC, so the inverter switches the DC into three-phase alternating current.",
+   "dur": 5.35
+  },
+  {
+   "i": 5,
+   "sec": 3,
+   "text": "Its frequency sets the motor's speed.",
+   "dur": 2.033
+  },
+  {
+   "i": 6,
+   "sec": 4,
+   "text": "In the motor, the stator coils create a rotating magnetic field that pulls the rotor around, with instant torque.",
+   "dur": 6.734
+  },
+  {
+   "i": 7,
+   "sec": 5,
+   "text": "A single-speed reduction gear multiplies that torque and drives the axle and the wheels.",
+   "dur": 5.295
+  },
+  {
+   "i": 8,
+   "sec": 6,
+   "text": "Lift off, and the motor becomes a generator. Regenerative braking sends energy back to the battery.",
+   "dur": 5.887
+  },
+  {
+   "i": 9,
+   "sec": 7,
+   "text": "At home, AC power goes through the onboard charger, which converts it to DC.",
+   "dur": 4.655
+  },
+  {
+   "i": 10,
+   "sec": 7,
+   "text": "A DC fast charger bypasses it, and feeds the battery directly.",
+   "dur": 4.072
+  },
+  {
+   "i": 11,
+   "sec": 8,
+   "text": "Battery, inverter, motor, gear. That's how an electric car works.",
+   "dur": 3.832
+  }
+ ]
+}
