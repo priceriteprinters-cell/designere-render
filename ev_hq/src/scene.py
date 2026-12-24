@@ -15,7 +15,8 @@ COUNT = int(argv[1]) if len(argv) > 1 else 1
 OUTDIR = argv[2] if len(argv) > 2 else "/tmp/evhq_frames"
 W = int(os.environ.get("WIDTH", 1080)); H = int(os.environ.get("HEIGHT", 1920))
 ASSETS = os.environ.get("ASSET_DIR", os.path.join(C.ROOT, ".assets"))
-SAMPLES = int(os.environ.get("SAMPLES", 48))
+SAMPLES = int(os.environ.get("SAMPLES", 32))
+SAMPLES_CLOSE = int(os.environ.get("SAMPLES_CLOSE", 24))
 RSCALE = int(os.environ.get("RSCALE", 100))
 DENOISE = os.environ.get("DENOISE", "1") == "1"
 MBLUR = os.environ.get("MBLUR", "1") == "1"
@@ -295,7 +296,7 @@ def M_paint():
     t = g.tex("plastic_dark", 2.0)
     plast = g.bsdf(**{"Base Color": g.mixc(t["color"], (.30, .30, .32, 1), 1.0, "MULTIPLY"), "Roughness": g.remap(t["rough"], 0, 1, .38, .62)})
     g.L.new(g.nmap(t["normal"], .6), plast.inputs["Normal"])
-    glassb = g.bsdf(**{"Base Color": (.006, .007, .008, 1), "Roughness": .015, "Specular IOR Level": .62, "Coat Weight": .0})
+    glassb = g.bsdf(**{"Base Color": (.006, .007, .008, 1), "Roughness": .02, "Specular IOR Level": .5, "Coat Weight": .0})
     pblack = g.bsdf(**{"Base Color": (.004, .004, .005, 1), "Roughness": .06, "Coat Weight": .6, "Coat Roughness": .02})
     gapd = g.bsdf(**{"Base Color": (.002, .002, .002, 1), "Roughness": .6})
     sh = g.mixs(paint.outputs[0], gapd.outputs[0], seam)
@@ -361,14 +362,14 @@ def build_materials():
         v = g.math("FRACT", g.math("ADD", g.math("MULTIPLY", ang, 72 / (2 * math.pi)), g.math("MULTIPLY", g.math("ABSOLUTE", Y), 6.0)))
         sipe = g.math("MULTIPLY", g.ss(g.math("ABSOLUTE", g.math("SUBTRACT", v, .5)), .40, .47), msk)
         return g.bump(sipe, .6, .002, n)
-    M["tyre"] = pbr("TyreRubber", "rubber", 8.0, (.10, .10, .105, 1), (.55, .85), metal=0.0, nstr=.7, spec=.35, extra_bump=tread)
+    M["tyre"] = pbr("TyreRubber", "rubber", 8.0, (.055, .055, .058, 1), (.68, .95), metal=0.0, nstr=.7, spec=.25, extra_bump=tread)
     M["rim"] = pbr("AlloyRim", "steel", 3.0, (.34, .35, .37, 1), (.16, .30), metal=1.0, nstr=.25, coat=.6, coat_r=.08)
     M["rimlip"] = pbr("MachinedLip", "alu_brushed", 6.0, (.95, .95, .96, 1), (.10, .22), metal=1.0, nstr=.3, aniso=.6)
     M["disc"] = pbr("BrakeDisc", "steel_blue", 4.0, (.70, .70, .72, 1), (.22, .40), metal=1.0, nstr=.5, aniso=.5)
     M["caliper"] = M_flat("Caliper", (.11, .115, .125, 1), .35, .6, coat=.8)
-    M["alu"] = pbr("BrushedAlu", "alu_brushed", 2.5, (.85, .86, .88, 1), (.18, .34), metal=1.0, nstr=.5, aniso=.4)
+    M["alu"] = pbr("BrushedAlu", "alu_brushed", 2.5, (.85, .86, .88, 1), (.18, .34), metal=1.0, nstr=.5)
     M["cast"] = pbr("CastAlu", "alu_brushed", 1.2, (.62, .63, .65, 1), (.38, .55), metal=1.0, nstr=1.0)
-    M["steel"] = pbr("MachinedSteel", "steel", 3.0, (.80, .81, .83, 1), (.12, .28), metal=1.0, nstr=.4, aniso=.55)
+    M["steel"] = pbr("MachinedSteel", "steel", 3.0, (.80, .81, .83, 1), (.12, .28), metal=1.0, nstr=.4)
     M["shaft"] = pbr("PolishedShaft", "steel", 6.0, (.92, .92, .93, 1), (.06, .14), metal=1.0, nstr=.2, aniso=.7)
     M["copper"] = pbr("CopperWinding", "copper", 5.0, (1, .86, .78, 1), (.18, .34), metal=1.0, nstr=.6, coat=.7, coat_r=.12)
     M["bus"] = pbr("CopperBusbar", "copper_bus", 4.0, (1, 1, 1, 1), (.15, .30), metal=1.0, nstr=.5)
@@ -409,7 +410,7 @@ def build_materials():
     dist = g.math("SQRT", g.math("ADD", g.math("MULTIPLY", X, X), g.math("MULTIPLY", Y, Y)))
     fadek = g.ss(dist, 3.5, 11.0)
     col = g.mixc(g.mixc(t["color"], (.055, .056, .06, 1), 1.0, "MULTIPLY"), (.002, .002, .0025, 1), fadek)
-    rough = g.remap(t["rough"], 0, 1, .06, .40)
+    rough = g.remap(t["rough"], 0, 1, .04, .30)
     b = g.bsdf(**{"Base Color": col, "Roughness": rough, "Specular IOR Level": .5})
     g.L.new(g.nmap(t["normal"], .45), b.inputs["Normal"])
     M["floor"] = g.finish(b.outputs[0])
@@ -436,7 +437,7 @@ def chaikin(P, it=3):
     return P
 TOP = chaikin([(2.36, .60), (2.30, .78), (2.12, .87), (1.6, .94), (1.08, 1.02), (.80, 1.16), (.35, 1.41), (-.10, 1.465),
                (-.85, 1.405), (-1.42, 1.18), (-1.80, 1.07), (-2.20, 1.02), (-2.36, .86)])
-BOT = chaikin([(2.36, .36), (2.15, .23), (1.85, .185), (-1.90, .185), (-2.20, .23), (-2.36, .40)], 2)
+BOT = chaikin([(2.36, .34), (2.15, .21), (1.85, .165), (-1.90, .165), (-2.20, .21), (-2.36, .38)], 2)
 def interp(P, x):
     P = sorted(P)
     if x <= P[0][0]: return P[0][1]
@@ -452,7 +453,7 @@ def section(x, n=88):
     Wd = wmax * max(plan, .02)
     ys = .90 if yt > 1.0 else yb + .62 * (yt - yb)
     ys = min(ys, yt - .03)
-    nu = mix(4.2, 2.5, sat((yt - 1.0) / .40)); nl = 5.5
+    nu = mix(4.2, 2.5, sat((yt - 1.0) / .40)); nl = 9.0
     pts = []
     for i in range(n):
         ph = 2 * math.pi * i / n - math.pi / 2           # start at bottom centre, go +lateral first
@@ -492,6 +493,11 @@ def build_body(M):
     try: body.data.set_sharp_from_angle(angle=math.radians(50))
     except Exception: pass
     return body
+
+def xray_visibility(obs):
+    for o in obs:
+        for attr in ("visible_shadow", "visible_diffuse", "visible_glossy"):
+            key(o, attr, 0, lambda f: 1.0 if C.xray_at(T(f)) < .5 else 0.0, "CONSTANT")
 
 def raycast(ob, o, d):
     mw = ob.matrix_world; inv = mw.inverted()
@@ -1067,7 +1073,7 @@ def setup_render():
     r.engine = "CYCLES"; cy.device = "CPU"
     r.resolution_x = W; r.resolution_y = H; r.resolution_percentage = RSCALE
     r.fps = FPS; SC.frame_start = FIRST; SC.frame_end = FIRST + COUNT - 1
-    cy.samples = SAMPLES; cy.use_adaptive_sampling = True; cy.adaptive_threshold = float(os.environ.get("ATHRESH", .04)); cy.adaptive_min_samples = 12
+    cy.samples = SAMPLES; cy.use_adaptive_sampling = True; cy.adaptive_threshold = float(os.environ.get("ATHRESH", .05)); cy.adaptive_min_samples = 12
     cy.use_denoising = DENOISE
     if DENOISE:
         try: cy.denoiser = "OPENIMAGEDENOISE"; cy.denoising_input_passes = "RGB_ALBEDO_NORMAL"; cy.denoising_prefilter = "ACCURATE"
@@ -1113,6 +1119,7 @@ for m_ in bpy.data.materials:
     except Exception: pass
 build_world(); build_lights(); build_floor(M)
 body = build_body(M); body_details(M, body)
+xray_visibility([bpy.data.objects[n] for n in ("Body", "Mirrors", "ArchLiner", "ArchLip")])
 build_wheels(M); build_drivetrain(M)
 port_hit, port_n = build_port(M, body)
 build_chargers(M, port_hit, port_n)
@@ -1124,5 +1131,11 @@ print(f"scene built in {time.time() - T0:.1f}s: {len(bpy.data.objects)} objects;
 if os.environ.get("SAVE_BLEND"): bpy.ops.wm.save_as_mainfile(filepath=os.environ["SAVE_BLEND"])
 if os.environ.get("NO_RENDER") != "1":
     t1 = time.time()
-    bpy.ops.render.render(animation=True)
+    for f in range(FIRST, FIRST + COUNT):
+        tf = time.time()
+        SC.frame_set(f)
+        SC.cycles.samples = SAMPLES_CLOSE if C.camera(f)[3] < 2.2 else SAMPLES
+        SC.render.filepath = os.path.join(OUTDIR, f"f_{f:05d}.png")
+        bpy.ops.render.render(write_still=True)
+        print(f"frame {f} spp {SC.cycles.samples} {time.time() - tf:.1f}s", flush=True)
     print(f"rendered {COUNT} frames in {time.time() - t1:.1f}s ({(time.time() - t1) / max(COUNT, 1):.1f}s/frame)")

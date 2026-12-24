@@ -14,7 +14,7 @@ set +e
 "$BL" -b -noaudio -P src/scene.py -- "$FIRST" "$COUNT" "$FR" > "$LOG" 2>&1
 RC=$?
 set -e
-grep -E "scene built|rendered|PORT|Error|error|Traceback|Time:" "$LOG" | grep -v "^Fra:" | tail -n 400 || true
+grep -E "scene built|rendered|PORT|Error|error|Traceback|^frame " "$LOG" | grep -v "^Fra:" | tail -n 400 || true
 [ $RC -eq 0 ] || { tail -n 60 "$LOG"; echo "::error::blender exited $RC"; exit 1; }
 N=$(ls "$FR"/f_*.png 2>/dev/null | wc -l)
 [ "$N" -ge "$COUNT" ] || { tail -n 60 "$LOG"; echo "::error::only $N/$COUNT frames"; exit 1; }
