@@ -1,0 +1,110 @@
+name: render
+# Generic video render farm. A project folder exposes:
+#   build.sh                        (optional) compile / prepare; runs once per shard, cwd = project folder
+#   render_range.sh FIRST COUNT OUT (required) writes exactly COUNT frames starting at FIRST to OUT (video, any codec ffmpeg reads)
+#   apt.txt / requirements.txt      (optional) extra apt packages / pip packages
+# The farm splits [start, start+frames) into N shards, renders them in parallel, concatenates the chunks,
+# muxes the audio (offset by start/fps), encodes HEVC and publishes the mp4 as a GitHub Release asset.
+on:
+  workflow_dispatch:
+    inputs:
+      project:   { description: "Project folder (e.g. ev)", required: true, type: string }
+      frames:    { description: "Number of frames to render", required: true, type: string }
+      start:     { description: "First frame (0 = from the beginning; use for short tests)", required: false, default: "0", type: string }
+      fps:       { description: "Frames per second", required: false, default: "30", type: string }
+      width:     { description: "Width", required: false, default: "1080", type: string }
+      height:    { description: "Height", required: false, default: "1920", type: string }
+      shards:    { description: "Parallel shards (max 20 concurrent jobs on free plans)", required: false, default: "20", type: string }
+      audio:     { description: "Audio path inside the project ('' = silent)", required: false, default: "audio/master.wav", type: string }
+      output:    { description: "Output file name without .mp4", required: true, type: string }
+      crf:       { description: "Final libx265 CRF", required: false, default: "22", type: string }
+      release:   { description: "Publish as GitHub Release (false = workflow artifact only)", required: false, default: "true", type: string }
+
+permissions:
+  contents: write
+
+concurrency:
+  group: render-${{ inputs.project }}-${{ inputs.output }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - id: p
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, math
+          start, frames, shards = int("${{ inputs.start }}"), int("${{ inputs.frames }}"), int("${{ inputs.shards }}")
+          shards = max(1, min(shards, frames, 256))
+          per = math.ceil(frames / shards); out = []
+          for i in range(shards):
+              f0 = start + i * per; n = min(per, start + frames - f0)
+              if n > 0: out.append({"id": f"{i:03d}", "first": f0, "count": n})
+          print("matrix=" + json.dumps({"include": out}))
+          EOF
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    env:
+      WIDTH: ${{ inputs.width }}
+      HEIGHT: ${{ inputs.height }}
+      FPS: ${{ inputs.fps }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: "${{ inputs.project }}\nfarm", sparse-checkout-cone-mode: true }
+      - name: Install
+        run: bash farm/install.sh "${{ inputs.project }}"
+      - name: Build
+        working-directory: ${{ inputs.project }}
+        run: if [ -f build.sh ]; then bash build.sh; else echo "no build.sh"; fi
+      - name: Render frames ${{ matrix.first }} +${{ matrix.count }}
+        run: bash farm/render_shard.sh "${{ inputs.project }}" ${{ matrix.first }} ${{ matrix.count }} "$RUNNER_TEMP/chunk_${{ matrix.id }}.mp4"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.id }}
+          path: ${{ runner.temp }}/chunk_${{ matrix.id }}.mp4
+          retention-days: 2
+          compression-level: 0
+          if-no-files-found: error
+
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: "${{ inputs.project }}\nfarm", sparse-checkout-cone-mode: true }
+      - run: sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg >/dev/null
+      - uses: actions/download-artifact@v4
+        with: { pattern: "chunk-*", path: chunks, merge-multiple: true }
+      - name: Concat, mux, encode
+        env:
+          PROJECT: ${{ inputs.project }}
+          START: ${{ inputs.start }}
+          FRAMES: ${{ inputs.frames }}
+          FPS: ${{ inputs.fps }}
+          AUDIO: ${{ inputs.audio }}
+          OUTPUT: ${{ inputs.output }}
+          CRF: ${{ inputs.crf }}
+        run: bash farm/assemble.sh chunks "out/${OUTPUT}.mp4"
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ inputs.output }}", path: "out/${{ inputs.output }}.mp4", retention-days: 7, compression-level: 0 }
+      - name: Publish release
+        if: inputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ inputs.output }}-r${{ github.run_number }}"
+          gh release create "$TAG" "out/${{ inputs.output }}.mp4" --repo "$GITHUB_REPOSITORY" \
+            --title "${{ inputs.output }} (run ${{ github.run_number }})" \
+            --notes "Project ${{ inputs.project }} · frames ${{ inputs.start }}+${{ inputs.frames }} @ ${{ inputs.fps }} fps · ${{ inputs.width }}x${{ inputs.height }} · HEVC CRF ${{ inputs.crf }} · commit ${{ github.sha }}"
+          echo "URL: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/${{ inputs.output }}.mp4" | tee -a "$GITHUB_STEP_SUMMARY"
