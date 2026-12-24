@@ -1,0 +1,24 @@
+name: sheepit-contrib
+# Runs the official SheepIt client for a limited time so the account renders frames for the community
+# (SheepIt requires 10 rendered frames before a project can be added, and rendering earns points).
+on:
+  workflow_dispatch:
+    inputs:
+      minutes: { description: "How long to run the client", required: false, default: "45", type: string }
+jobs:
+  contrib:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Free disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true; df -h /
+      - name: Run SheepIt client
+        env:
+          SHEEP_LOGIN: designere_sajid
+          SHEEP_PASSWORD: ${{ secrets.SHEEPIT_KEY }}
+        run: |
+          docker pull -q sheepitrenderfarm/client:text
+          timeout "${{ inputs.minutes }}m" docker run --rm --name sheepit \
+            -e SHEEP_LOGIN -e SHEEP_PASSWORD -e SHEEP_CORES=4 -e SHEEP_MEMORY=12G \
+            -e SHEEP_HOSTNAME=designere-gh \
+            sheepitrenderfarm/client:text || true
