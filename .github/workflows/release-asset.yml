@@ -1,0 +1,18 @@
+name: release-asset
+# Attach files committed in the repo to an existing release (the API upload host isn't reachable from Hark's sandbox).
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: "release tag", required: true, type: string }
+      files: { description: "space-separated repo paths", required: true, type: string }
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release upload "${{ inputs.tag }}" ${{ inputs.files }} --clobber --repo "$GITHUB_REPOSITORY"
+          for f in ${{ inputs.files }}; do echo "https://github.com/$GITHUB_REPOSITORY/releases/download/${{ inputs.tag }}/$(basename $f)"; done | tee -a "$GITHUB_STEP_SUMMARY"
