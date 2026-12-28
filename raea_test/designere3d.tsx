@@ -22,7 +22,7 @@ const INOUT = Easing.inOut(Easing.cubic);
 const GOLD = "#F2C762";
 const FLOOR_Y = -0.78;
 const D_Y = 0.8;
-const WORD_S = 0.355;          // the word's em in metres
+const WORD_S = 0.37;          // the word's em in metres
 const WORD_Y = -0.25 - 0.294 * WORD_S; // centre of the word's cap height at y -0.25
 // the floor's picture: black glass, a faint warm pool under the logo, more opaque (less reflection) away from it
 const FLOOR_TEX = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><defs><radialGradient id="g" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#1a130b" stop-opacity="0.80"/><stop offset="0.035" stop-color="#0d0a07" stop-opacity="0.86"/><stop offset="0.09" stop-color="#030303" stop-opacity="0.95"/><stop offset="1" stop-color="#000000" stop-opacity="1"/></radialGradient></defs><rect width="1024" height="1024" fill="url(#g)"/></svg>`);
@@ -60,7 +60,7 @@ function Dust({ f }: { f: number }) {
 }
 
 // each letter's centre along the word, in ems (letters.json from make_assets.py)
-const LETTER_X = [-2.0316, -1.3739, -0.869, -0.4682, -0.0242, 0.5783, 1.1491, 1.6588, 2.1531];
+const LETTER_X = [-2.0632, -1.3883, -0.88, -0.4674, -0.0074, 0.6091, 1.1867, 1.7026, 2.2047];
 
 function Word({ f }: { f: number }) {
   const out = [];
@@ -90,7 +90,7 @@ function Sting() {
   const dist = interpolate(t, [0, 1], [7.4, 6.15]);
   const camY = interpolate(t, [0, 1], [0.95, 0.55]);
   const cam = Transform.fromXyz(Math.sin(ang) * dist, camY, Math.cos(ang) * dist).lookingAt([0, 0.02, 0]);
-  const focus = Math.hypot(Math.sin(ang) * dist, camY - 0.35, Math.cos(ang) * dist - 0.08); // between the mark and the word
+  const focus = Math.hypot(Math.sin(ang) * dist, camY - 0.1, Math.cos(ang) * dist - 0.12); // on the word; the mark is 0.15 m behind
 
   // the D: turns in from three-quarter, rises a little and settles (impact at ~frame 56)
   const dTurn = ease(f, 0, 56, -1.25, 0, Easing.out(Easing.back(1.15)));
@@ -100,7 +100,7 @@ function Sting() {
 
   // lights
   const envI = ease(f, 0, 50, 0.55, 1.0) * ease(f, 118, 149, 1, 0.78) + 0.35 * Math.exp(-Math.pow((f - 57) / 5, 2)); // a lift at impact
-  const envRot = interpolate(f, [0, DUR - 1], [-0.9, 0.5]) + ease(f, 104, 138, 0, 1.1, INOUT);
+  const envRot = interpolate(f, [0, DUR - 1], [-0.9, 0.5]) + ease(f, 104, 138, 0, 0.6, INOUT);
   const sweepX = ease(f, 102, 136, -3.2, 3.2, INOUT);
   const sweepOn = Math.sin(Math.PI * Math.min(1, Math.max(0, (f - 102) / 34)));
   const bloom = 0.16 + 0.12 * Math.exp(-Math.pow((f - 57) / 6, 2)) + 0.08 * sweepOn;
@@ -111,7 +111,7 @@ function Sting() {
     <AbsoluteFill style={{ background: "#000000" }}>
       <style>{FONTS}</style>
       <Camera3d transform={cam} projection={{ Perspective: { fov: (42 * Math.PI) / 180 } }}>
-        <DepthOfField focal_distance={focus} aperture_f_stops={0.7} max_circle_of_confusion_diameter={36} mode="Gaussian" />
+        <DepthOfField focal_distance={focus} aperture_f_stops={1.1} max_circle_of_confusion_diameter={36} mode="Gaussian" />
       </Camera3d>
       <ToneMapping mode="tony" exposure={0.1} />
       <Bloom intensity={bloom} threshold={0.95} />

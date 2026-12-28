@@ -154,7 +154,7 @@ import manifold3d as mf
 
 font = TTFont(sys.argv[2] if len(sys.argv) > 2 else "playfair.ttf")
 if "fvar" in font:
-    font = instancer.instantiateVariableFont(font, {"wght": 600})
+    font = instancer.instantiateVariableFont(font, {"wght": 800})
 gs = font.getGlyphSet(); cmap = font.getBestCmap(); upm = font["head"].unitsPerEm
 hmtx = font["hmtx"]
 
@@ -185,7 +185,7 @@ def glyph_contours(gname, x0):
 
 TEXT = "Designere"; TRACK = 0.02 * upm
 TD = 0.09   # depth
-C = 0.012   # bevel radius
+C = 0.009   # bevel radius
 # total width first, to centre the word
 x = 0; adv = []
 for ch in TEXT:
