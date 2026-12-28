@@ -24,6 +24,8 @@ const FLOOR_Y = -0.78;
 const D_Y = 0.8;
 const WORD_S = 0.355;          // the word's em in metres
 const WORD_Y = -0.25 - 0.294 * WORD_S; // centre of the word's cap height at y -0.25
+// the floor's picture: black glass, a faint warm pool under the logo, more opaque (less reflection) away from it
+const FLOOR_TEX = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><defs><radialGradient id="g" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#1a130b" stop-opacity="0.80"/><stop offset="0.035" stop-color="#0d0a07" stop-opacity="0.86"/><stop offset="0.09" stop-color="#030303" stop-opacity="0.95"/><stop offset="1" stop-color="#000000" stop-opacity="1"/></radialGradient></defs><rect width="1024" height="1024" fill="url(#g)"/></svg>`);
 const FONTS = `@font-face { font-family: "Inter"; src: url("${staticFile("fonts/inter-latin-600-normal.woff2")}"); font-weight: 600; }`;
 
 function Gold({ rough = 0.16 }: { rough?: number }) {
@@ -32,15 +34,15 @@ function Gold({ rough = 0.16 }: { rough?: number }) {
 
 function Dust({ f }: { f: number }) {
   const parts = [];
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 40; i++) {
     const x = (random("dx" + i) - 0.5) * 4.2;
-    const z = -2.5 + random("dz" + i) * 6.2;          // some far behind (bokeh), some close to the lens
+    const z = -2.8 + random("dz" + i) * 5.0;          // some far behind (bokeh), some close to the lens
     const y0 = -0.9 + random("dy" + i) * 3.4;
     const rise = (0.08 + random("ds" + i) * 0.22) * (f / FPS);
     const sway = Math.sin(f * 0.035 + random("dp" + i) * 6.28) * 0.05;
-    const r = 0.006 + random("dr" + i) * 0.012;
+    const r = 0.0035 + random("dr" + i) * 0.0065;
     const tw = 0.55 + 0.45 * Math.sin(f * (0.08 + random("dt" + i) * 0.1) + random("dq" + i) * 6.28);
-    const glow = ease(f, 0, 25, 0.35, 1) * tw * (2 + 4 * random("dg" + i));
+    const glow = ease(f, 0, 25, 0.35, 1) * tw * (4 + 8 * random("dg" + i));
     parts.push(
       <Mesh3d key={i} name={"dust" + i} transform={Transform.fromXyz(x + sway, y0 + rise, z)}>
         <Sphere radius={r} />
@@ -59,7 +61,7 @@ function Sting() {
   const dist = interpolate(t, [0, 1], [7.4, 6.15]);
   const camY = interpolate(t, [0, 1], [0.95, 0.55]);
   const cam = Transform.fromXyz(Math.sin(ang) * dist, camY, Math.cos(ang) * dist).lookingAt([0, 0.02, 0]);
-  const focus = Math.hypot(Math.sin(ang) * dist, camY - D_Y, Math.cos(ang) * dist);
+  const focus = Math.hypot(Math.sin(ang) * dist, camY - 0.35, Math.cos(ang) * dist - 0.08); // between the mark and the word
 
   // the D: turns in from three-quarter, rises a little and settles (impact at ~frame 56)
   const dTurn = ease(f, 0, 56, -1.25, 0, Easing.out(Easing.back(1.15)));
@@ -85,9 +87,9 @@ function Sting() {
     <AbsoluteFill style={{ background: "#000000" }}>
       <style>{FONTS}</style>
       <Camera3d transform={cam} projection={{ Perspective: { fov: (42 * Math.PI) / 180 } }}>
-        <DepthOfField focal_distance={focus} aperture_f_stops={0.11} max_circle_of_confusion_diameter={48} />
+        <DepthOfField focal_distance={focus} aperture_f_stops={0.7} max_circle_of_confusion_diameter={36} mode="Gaussian" />
       </Camera3d>
-      <ToneMapping mode="agx" exposure={0.35} />
+      <ToneMapping mode="agx" exposure={0.2} />
       <Bloom intensity={bloom} threshold={0.95} />
       <Grade temperature={0.06} vignette={{ intensity: 0.55, radius: 0.85, smoothness: 0.6 }} />
       <Fog color="#000000" near={6.5} far={16} />
@@ -104,10 +106,10 @@ function Sting() {
 
       {/* the mark and its reflection */}
       <Model name="mark" src={staticFile("d_mark.glb")} position={[0, dY + idle, 0]} rotation={[0, dTurn + idle * 0.6, 0]} floating>
-        <StandardMaterial base_color={GOLD} metallic={1} perceptual_roughness={0.15} />
+        <StandardMaterial base_color={GOLD} metallic={1} perceptual_roughness={0.11} />
       </Model>
       <Model name="mark-r" src={staticFile("d_mark_mirror.glb")} position={[0, 2 * FLOOR_Y - (dY + idle), 0]} rotation={[0, dTurn + idle * 0.6, 0]} floating allowOverlap>
-        <StandardMaterial base_color={GOLD} metallic={1} perceptual_roughness={0.15} />
+        <StandardMaterial base_color={GOLD} metallic={1} perceptual_roughness={0.11} />
       </Model>
       {/* the word and its reflection */}
       <Model name="word" src={staticFile("designere_word.glb")} position={[0.006, wY, 0.15]} rotation={[wTilt, 0, 0]} scale={WORD_S} floating>
@@ -119,7 +121,7 @@ function Sting() {
       {/* black glass floor: semi-opaque so the mirrored copies read as a dimmed reflection */}
       <Mesh3d name="floor" transform={Transform.fromXyz(0, FLOOR_Y - 0.005, 0)}>
         <Cuboid half_size={[30, 0.005, 30]} />
-        <StandardMaterial base_color={Srgba.hex("#030304").with_alpha(0.84)} alpha_mode="Blend" perceptual_roughness={0.22} metallic={0} reflectance={0.6} />
+        <StandardMaterial base_color="#ffffff" base_color_texture={FLOOR_TEX} alpha_mode="Blend" unlit />
       </Mesh3d>
       <Dust f={f} />
 
