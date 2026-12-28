@@ -1,0 +1,28 @@
+name: raea-test
+# One-off RAEA (React/TS on Bevy) render test on a CPU runner with Mesa lavapipe (software Vulkan). Project: raea_test only.
+on:
+  workflow_dispatch:
+    inputs:
+      release: { description: "Publish MP4 as a GitHub Release asset", required: false, default: "true", type: string }
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: "raea_test", sparse-checkout-cone-mode: true }
+      - name: Install + render (raea_test/run.sh)
+        run: bash raea_test/run.sh "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: raea-out, path: "${{ runner.temp }}/out", if-no-files-found: ignore }
+      - name: Publish release
+        if: inputs.release == 'true'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG="raea-test-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$TAG" "$RUNNER_TEMP/out/designere_raea.mp4" "$RUNNER_TEMP/out/timing.txt" --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" --notes "RAEA 5s sting test (lavapipe software Vulkan, ubuntu-24.04)"
+          echo "URL: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/designere_raea.mp4" | tee -a "$GITHUB_STEP_SUMMARY"
