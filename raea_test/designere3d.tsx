@@ -28,6 +28,12 @@ const WORD_Y = -0.25 - 0.294 * WORD_S; // centre of the word's cap height at y -
 const FLOOR_TEX = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><defs><radialGradient id="g" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#1a130b" stop-opacity="0.80"/><stop offset="0.035" stop-color="#0d0a07" stop-opacity="0.86"/><stop offset="0.09" stop-color="#030303" stop-opacity="0.95"/><stop offset="1" stop-color="#000000" stop-opacity="1"/></radialGradient></defs><rect width="1024" height="1024" fill="url(#g)"/></svg>`);
 const FONTS = `@font-face { font-family: "Inter"; src: url("${staticFile("fonts/inter-latin-600-normal.woff2")}"); font-weight: 600; }`;
 
+function mixHex(a: string, b: string, t: number) {
+  const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const A = p(a), B = p(b);
+  return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+
 function Gold({ rough = 0.16 }: { rough?: number }) {
   return <StandardMaterial base_color={GOLD} metallic={1} perceptual_roughness={rough} reflectance={0.5} />;
 }
@@ -74,7 +80,8 @@ function Sting() {
   const wY = WORD_Y - (1 - wP) * 0.22;
   const wTilt = (1 - wP) * -0.75;
   const wA = ease(f, 40, 70, 0, 1, Easing.inOut(Easing.quad));
-  const wMat = { base_color: Srgba.hex(GOLD).with_alpha(wA), alpha_mode: wA < 0.999 ? "Blend" : "Opaque" } as const;
+  // black metal reflects nothing (F0 = 0), so on the black void the word "develops" out of darkness as its colour goes to gold
+  const wMat = { base_color: mixHex("#000000", GOLD, wA) };
 
   // lights
   const envI = ease(f, 0, 50, 0.55, 1.0) + 0.35 * Math.exp(-Math.pow((f - 57) / 5, 2)); // a lift at impact
