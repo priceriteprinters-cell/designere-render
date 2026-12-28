@@ -13,7 +13,8 @@ timeout 900 $SUDO apt-get install -y -qq --no-install-recommends curl ca-certifi
   libasound2t64 libfontconfig1 libxkbcommon0 libxkbcommon-x11-0 libudev1 libegl1 libgl1 libwayland-client0 libx11-6 \
   libxcursor1 libxrandr2 libxi6 xvfb xauth fonts-dejavu-core > /dev/null || { echo "apt failed"; exit 10; }
 t1=$(date +%s); echo "[$(date -u +%T)] install raea"
-curl -fsSL https://raea.io/install | RAEA_NO_SKILLS=1 sh || { echo "raea install failed"; exit 11; }
+ok=0; for i in 1 2 3 4 5 6; do curl -fsSL https://raea.io/install -o /tmp/raea-install.sh && RAEA_NO_SKILLS=1 sh /tmp/raea-install.sh && { ok=1; break; }; echo "install try $i failed; retrying"; sleep $((i*15)); done
+[ $ok = 1 ] || { echo "raea install failed"; exit 11; }
 export PATH="$HOME/.local/bin:$PATH"; raea --version || true
 export WGPU_BACKEND=vulkan VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
 timeout 60 vulkaninfo --summary 2>&1 | grep -E "deviceName|driverName|apiVersion" || true

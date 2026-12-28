@@ -19,7 +19,7 @@ const ease = (f: number, a: number, b: number, from: number, to: number, e = Eas
 const INOUT = Easing.inOut(Easing.cubic);
 
 // gold: linear F0 of gold is about (1.0, 0.77, 0.34); a touch deeper and warmer for richness
-const GOLD = "#EDB455";
+const GOLD = "#F2C762";
 const FLOOR_Y = -0.78;
 const D_Y = 0.8;
 const WORD_S = 0.355;          // the word's em in metres
@@ -105,22 +105,22 @@ function Sting() {
       <Environment src={staticFile("studio_small_03_2k.hdr")} intensity={envI} rotation={envRot} />
       <AmbientLight brightness={0} />
       {/* key: a soft warm spot high front-left */}
-      <SpotLight transform={Transform.fromXyz(-2.6, 3.4, 3.6).lookingAt([0, 0.5, 0])} intensity={2600000} color="#FFE7C2"
+      <SpotLight transform={Transform.fromXyz(-2.6, 3.4, 3.6).lookingAt([0, 0.5, 0])} intensity={2600000} color="#FFF1DC"
         outer_angle={0.55} inner_angle={0.2} />
       {/* rims behind: warm right, cooler left, to edge the bevels */}
-      <PointLight transform={Transform.fromXyz(2.3, 2.2, -2.2)} intensity={1800000} color="#FFC77A" range={12} />
+      <PointLight transform={Transform.fromXyz(2.3, 2.2, -2.2)} intensity={1800000} color="#FFDCA6" range={12} />
       <PointLight transform={Transform.fromXyz(-2.4, 0.6, -2.0)} intensity={900000} color="#CFE0FF" range={12} />
       {/* the end sweep: a bright light crossing close in front */}
-      <PointLight transform={Transform.fromXyz(sweepX, 0.9, 1.6)} intensity={sweepOn * 2600000} color="#FFF3D6" range={8} />
+      <PointLight transform={Transform.fromXyz(sweepX, 1.0, 2.3)} intensity={sweepOn * 1500000} color="#FFF3D6" range={8} />
 
       {/* the mark and its reflection */}
       <Model name="mark" src={staticFile("d_mark.glb")} position={[0, dY + idle, 0]} rotation={[0, dTurn + idle * 0.6, 0]} floating>
         <StandardMaterial material="Bevel" base_color={GOLD} metallic={1} perceptual_roughness={0.07} />
-        <StandardMaterial material="Face" base_color={GOLD} metallic={1} perceptual_roughness={0.3} />
+        <StandardMaterial material="Face" base_color={GOLD} metallic={1} perceptual_roughness={0.26} />
       </Model>
       <Model name="mark-r" src={staticFile("d_mark_mirror.glb")} position={[0, 2 * FLOOR_Y - (dY + idle), 0]} rotation={[0, dTurn + idle * 0.6, 0]} floating allowOverlap>
         <StandardMaterial material="Bevel" base_color={GOLD} metallic={1} perceptual_roughness={0.07} />
-        <StandardMaterial material="Face" base_color={GOLD} metallic={1} perceptual_roughness={0.3} />
+        <StandardMaterial material="Face" base_color={GOLD} metallic={1} perceptual_roughness={0.26} />
       </Model>
       {/* the word and its reflection */}
       <Model name="word" src={staticFile("designere_word.glb")} position={[0.006, wY, 0.15]} rotation={[wTilt, 0, 0]} scale={WORD_S} floating>
