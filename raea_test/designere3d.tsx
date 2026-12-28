@@ -59,6 +59,29 @@ function Dust({ f }: { f: number }) {
   return <>{parts}</>;
 }
 
+// each letter's centre along the word, in ems (letters.json from make_assets.py)
+const LETTER_X = [-2.0316, -1.3739, -0.869, -0.4682, -0.0242, 0.5783, 1.1491, 1.6588, 2.1531];
+
+function Word({ f }: { f: number }) {
+  const out = [];
+  for (let i = 0; i < LETTER_X.length; i++) {
+    const s0 = 42 + i * 3;
+    const sc = WORD_S * ease(f, s0, s0 + 9, 0.001, 1, Easing.out(Easing.quad));
+    const rx = ease(f, s0, s0 + 26, -1.5, 0, Easing.out(Easing.back(1.6)));
+    const y = WORD_Y - ease(f, s0, s0 + 20, 0.12, 0);
+    const x = LETTER_X[i] * WORD_S;
+    out.push(
+      <Model key={"l" + i} name={"letter" + i} src={staticFile(`letter_${i}.glb`)} position={[x, y, 0.15]} rotation={[rx, 0, 0]} scale={sc} floating>
+        <StandardMaterial base_color={GOLD} metallic={1} perceptual_roughness={0.15} />
+      </Model>,
+      <Model key={"m" + i} name={"letter" + i + "-r"} src={staticFile(`letter_${i}_m.glb`)} position={[x, 2 * FLOOR_Y - y, 0.15]} rotation={[-rx, 0, 0]} scale={sc} floating allowOverlap>
+        <StandardMaterial base_color={GOLD} metallic={1} perceptual_roughness={0.15} />
+      </Model>,
+    );
+  }
+  return <>{out}</>;
+}
+
 function Sting() {
   const f = useCurrentFrame();
   // camera: a slow push in with a gentle orbit from the right, settling (one continuous ease, no reverse)
@@ -75,16 +98,8 @@ function Sting() {
   const dY = D_Y + dRise;
   const idle = Math.sin(f * 0.045) * 0.035 * ease(f, 56, 90, 0, 1);
 
-  // the word: rises out of the floor, tilting up to face the camera
-  const wP = ease(f, 40, 86, 0, 1, Easing.out(Easing.cubic));
-  const wY = WORD_Y - (1 - wP) * 0.22;
-  const wTilt = (1 - wP) * -0.75;
-  const wA = ease(f, 40, 70, 0, 1, Easing.inOut(Easing.quad));
-  // black metal reflects nothing (F0 = 0), so on the black void the word "develops" out of darkness as its colour goes to gold
-  const wMat = { base_color: mixHex("#000000", GOLD, wA) };
-
   // lights
-  const envI = ease(f, 0, 50, 0.55, 1.0) + 0.35 * Math.exp(-Math.pow((f - 57) / 5, 2)); // a lift at impact
+  const envI = ease(f, 0, 50, 0.55, 1.0) * ease(f, 118, 149, 1, 0.78) + 0.35 * Math.exp(-Math.pow((f - 57) / 5, 2)); // a lift at impact
   const envRot = interpolate(f, [0, DUR - 1], [-0.9, 0.5]) + ease(f, 104, 138, 0, 1.1, INOUT);
   const sweepX = ease(f, 102, 136, -3.2, 3.2, INOUT);
   const sweepOn = Math.sin(Math.PI * Math.min(1, Math.max(0, (f - 102) / 34)));
@@ -122,13 +137,8 @@ function Sting() {
         <StandardMaterial material="Bevel" base_color={GOLD} metallic={1} perceptual_roughness={0.07} />
         <StandardMaterial material="Face" base_color={GOLD} metallic={1} perceptual_roughness={0.26} />
       </Model>
-      {/* the word and its reflection */}
-      <Model name="word" src={staticFile("designere_word.glb")} position={[0.006, wY, 0.15]} rotation={[wTilt, 0, 0]} scale={WORD_S} floating>
-        <StandardMaterial {...wMat} metallic={1} perceptual_roughness={0.16} />
-      </Model>
-      <Model name="word-r" src={staticFile("designere_word_mirror.glb")} position={[0.006, 2 * FLOOR_Y - wY, 0.15]} rotation={[-wTilt, 0, 0]} scale={WORD_S} floating allowOverlap>
-        <StandardMaterial {...wMat} metallic={1} perceptual_roughness={0.16} />
-      </Model>
+      {/* the word, letter by letter, hinging up from its baseline, and its reflection */}
+      <Word f={f} />
       {/* black glass floor: semi-opaque so the mirrored copies read as a dimmed reflection */}
       <Mesh3d name="floor" transform={Transform.fromXyz(0, FLOOR_Y - 0.005, 0)}>
         <Cuboid half_size={[30, 0.005, 30]} />

@@ -184,29 +184,39 @@ def glyph_contours(gname, x0):
     return contours
 
 TEXT = "Designere"; TRACK = 0.02 * upm
-x = 0; allc = []
-for ch in TEXT:
-    g = cmap[ord(ch)]
-    allc += glyph_contours(g, x)
-    x += hmtx[g][0] + TRACK
-width = (x - TRACK) / upm
-cs = mf.CrossSection([np.array(c[::-1]) for c in allc])  # TrueType outers are CW; Positive fill wants CCW
-SIZE = 1.0  # text em = 1 m here; scaled in the scene
-cs = cs.translate((-width / 2, 0))
 TD = 0.09   # depth
 C = 0.012   # bevel radius
-core = cs.offset(-C, mf.JoinType.Round, 2.0, 24).extrude(TD - 2 * C).translate((0, 0, -(TD - 2 * C) / 2))
-sph = mf.Manifold.sphere(C, 12)
-word = core.minkowski_sum(sph)
-mesh = word.to_mesh()
-wm = trimesh.Trimesh(np.array(mesh.vert_properties)[:, :3], np.array(mesh.tri_verts), process=True)
-wm = trimesh.graph.smooth_shade(wm, angle=math.radians(40))
-print("word: verts", len(wm.vertices), "faces", len(wm.faces), "bounds", wm.bounds.round(3).tolist(), "width_em", round(width, 3))
-WN = wm.vertex_normals.copy()
-wm.visual = trimesh.visual.TextureVisuals(material=trimesh.visual.material.PBRMaterial(
-    name="Gold", baseColorFactor=[255, 214, 140, 255], metallicFactor=1.0, roughnessFactor=0.2))
-wm.vertex_normals = WN
-wm.export(f"{OUT}/designere_word.glb")
+# total width first, to centre the word
+x = 0; adv = []
+for ch in TEXT:
+    g = cmap[ord(ch)]; adv.append(x); x += hmtx[g][0] + TRACK
+width = (x - TRACK) / upm
+letters = []
+import json
+for i, ch in enumerate(TEXT):
+    g = cmap[ord(ch)]
+    cont = glyph_contours(g, 0)
+    cs = mf.CrossSection([np.array(c[::-1]) for c in cont])
+    (x0, y0, x1, y1) = cs.bounds()
+    cx = (x0 + x1) / 2
+    cs = cs.translate((-cx, 0))  # each letter's origin: its own horizontal centre, on the baseline
+    core = cs.offset(-C, mf.JoinType.Round, 2.0, 24).extrude(TD - 2 * C).translate((0, 0, -(TD - 2 * C) / 2))
+    mesh = core.minkowski_sum(mf.Manifold.sphere(C, 12)).to_mesh()
+    lm = trimesh.Trimesh(np.array(mesh.vert_properties)[:, :3], np.array(mesh.tri_verts), process=True)
+    lm = trimesh.graph.smooth_shade(lm, angle=math.radians(40))
+    for mirror in (False, True):
+        m = lm.copy()
+        if mirror:
+            v = m.vertices.copy(); v[:, 1] *= -1; nn = m.vertex_normals.copy(); nn[:, 1] *= -1
+            m = trimesh.Trimesh(v, m.faces[:, ::-1], vertex_normals=nn, process=False)
+        nrm = m.vertex_normals.copy()
+        m.visual = trimesh.visual.TextureVisuals(material=trimesh.visual.material.PBRMaterial(
+            name="Gold", baseColorFactor=[255, 214, 140, 255], metallicFactor=1.0, roughnessFactor=0.2))
+        m.vertex_normals = nrm
+        m.export(f"{OUT}/letter_{i}{'_m' if mirror else ''}.glb")
+    letters.append({"i": i, "ch": ch, "x": round(adv[i] / upm + cx - width / 2, 4), "w": round(x1 - x0, 4), "tris": len(lm.faces)})
+print(json.dumps(letters))
+json.dump({"width_em": width, "letters": letters}, open(f"{OUT}/letters.json", "w"), indent=1)
 
 # ---------------------------------------------------------------- mirrored copies (for the fake floor reflection)
 def mirrored(path_in, path_out):
@@ -217,5 +227,4 @@ def mirrored(path_in, path_out):
     mm.visual = m.visual
     mm.vertex_normals = n
     mm.export(path_out)
-mirrored(f"{OUT}/designere_word.glb", f"{OUT}/designere_word_mirror.glb")
 print("mirrors ok")
