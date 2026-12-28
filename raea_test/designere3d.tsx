@@ -19,7 +19,7 @@ const ease = (f: number, a: number, b: number, from: number, to: number, e = Eas
 const INOUT = Easing.inOut(Easing.cubic);
 
 // gold: linear F0 of gold is about (1.0, 0.77, 0.34); a touch deeper and warmer for richness
-const GOLD = "#F2C46D";
+const GOLD = "#EDB455";
 const FLOOR_Y = -0.78;
 const D_Y = 0.8;
 const WORD_S = 0.355;          // the word's em in metres
@@ -71,8 +71,10 @@ function Sting() {
 
   // the word: rises out of the floor, tilting up to face the camera
   const wP = ease(f, 40, 86, 0, 1, Easing.out(Easing.cubic));
-  const wY = WORD_Y - (1 - wP) * 0.55;
-  const wTilt = (1 - wP) * -0.9;
+  const wY = WORD_Y - (1 - wP) * 0.22;
+  const wTilt = (1 - wP) * -0.75;
+  const wA = ease(f, 40, 70, 0, 1, Easing.inOut(Easing.quad));
+  const wMat = { base_color: Srgba.hex(GOLD).with_alpha(wA), alpha_mode: wA < 0.999 ? "Blend" : "Opaque" } as const;
 
   // lights
   const envI = ease(f, 0, 50, 0.55, 1.0) + 0.35 * Math.exp(-Math.pow((f - 57) / 5, 2)); // a lift at impact
@@ -89,7 +91,7 @@ function Sting() {
       <Camera3d transform={cam} projection={{ Perspective: { fov: (42 * Math.PI) / 180 } }}>
         <DepthOfField focal_distance={focus} aperture_f_stops={0.7} max_circle_of_confusion_diameter={36} mode="Gaussian" />
       </Camera3d>
-      <ToneMapping mode="agx" exposure={0.2} />
+      <ToneMapping mode="tony" exposure={0.1} />
       <Bloom intensity={bloom} threshold={0.95} />
       <Grade temperature={0.06} vignette={{ intensity: 0.55, radius: 0.85, smoothness: 0.6 }} />
       <Fog color="#000000" near={6.5} far={16} />
@@ -106,17 +108,19 @@ function Sting() {
 
       {/* the mark and its reflection */}
       <Model name="mark" src={staticFile("d_mark.glb")} position={[0, dY + idle, 0]} rotation={[0, dTurn + idle * 0.6, 0]} floating>
-        <StandardMaterial base_color={GOLD} metallic={1} perceptual_roughness={0.11} />
+        <StandardMaterial material="Bevel" base_color={GOLD} metallic={1} perceptual_roughness={0.07} />
+        <StandardMaterial material="Face" base_color={GOLD} metallic={1} perceptual_roughness={0.3} />
       </Model>
       <Model name="mark-r" src={staticFile("d_mark_mirror.glb")} position={[0, 2 * FLOOR_Y - (dY + idle), 0]} rotation={[0, dTurn + idle * 0.6, 0]} floating allowOverlap>
-        <StandardMaterial base_color={GOLD} metallic={1} perceptual_roughness={0.11} />
+        <StandardMaterial material="Bevel" base_color={GOLD} metallic={1} perceptual_roughness={0.07} />
+        <StandardMaterial material="Face" base_color={GOLD} metallic={1} perceptual_roughness={0.3} />
       </Model>
       {/* the word and its reflection */}
       <Model name="word" src={staticFile("designere_word.glb")} position={[0.006, wY, 0.15]} rotation={[wTilt, 0, 0]} scale={WORD_S} floating>
-        <StandardMaterial base_color={GOLD} metallic={1} perceptual_roughness={0.2} />
+        <StandardMaterial {...wMat} metallic={1} perceptual_roughness={0.16} />
       </Model>
       <Model name="word-r" src={staticFile("designere_word_mirror.glb")} position={[0.006, 2 * FLOOR_Y - wY, 0.15]} rotation={[-wTilt, 0, 0]} scale={WORD_S} floating allowOverlap>
-        <StandardMaterial base_color={GOLD} metallic={1} perceptual_roughness={0.2} />
+        <StandardMaterial {...wMat} metallic={1} perceptual_roughness={0.16} />
       </Model>
       {/* black glass floor: semi-opaque so the mirrored copies read as a dimmed reflection */}
       <Mesh3d name="floor" transform={Transform.fromXyz(0, FLOOR_Y - 0.005, 0)}>

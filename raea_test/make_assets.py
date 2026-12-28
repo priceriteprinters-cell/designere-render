@@ -107,8 +107,9 @@ def bevel_extrude(poly, half_depth, r, nb, step=0.004):
         out_V.append(vv); out_N.append(np.tile([0, 0, nz], (len(vv), 1)))
         t = tris[:, ::-1] if flip else tris
         out_F.append(t + b)
+    nside = len(F)
     V = np.concatenate(out_V); N = np.concatenate(out_N); F = np.concatenate(out_F)
-    return V, F, N
+    return V, F, N, nside
 
 
 def fix_winding(V, F, N):
@@ -123,15 +124,27 @@ def fix_winding(V, F, N):
 
 d = d_outline()
 dm = bevel_extrude(d, HALF_DEPTH, R, NB)
-dm, nbad = fix_winding(*dm)
+V_, F_, N_, NSIDE = dm
+dm, nbad = fix_winding(V_, F_, N_)
 print("D: verts", len(dm.vertices), "faces", len(dm.faces), "flipped", nbad, "bounds", dm.bounds.round(3).tolist())
 # glTF wants PBR material; give a placeholder gold so the file is self-describing
-NRM = dm.vertex_normals.copy()
-dm.visual = trimesh.visual.TextureVisuals(material=trimesh.visual.material.PBRMaterial(
-    name="Gold", baseColorFactor=[255, 214, 140, 255], metallicFactor=1.0, roughnessFactor=0.2))
-dm.vertex_normals = NRM
-assert abs(dm.vertex_normals[0] - NRM[0]).max() < 1e-6
-dm.export(f"{OUT}/d_mark.glb")
+
+def two_part_glb(V, F, N, nside, path, mirror=False):
+    """sides+bevels as material "Bevel", the flat front/back caps as material "Face" (so each can take its own finish)"""
+    if mirror:
+        V = V.copy(); V[:, 1] *= -1; N = N.copy(); N[:, 1] *= -1; F = F[:, ::-1]
+    sc = trimesh.Scene()
+    for name, ff, rough in (("Bevel", F[:nside], 0.08), ("Face", F[nside:], 0.3)):
+        used = np.unique(ff); remap = -np.ones(len(V), int); remap[used] = np.arange(len(used))
+        m = trimesh.Trimesh(V[used], remap[ff], process=False)
+        m.visual = trimesh.visual.TextureVisuals(material=trimesh.visual.material.PBRMaterial(
+            name=name, baseColorFactor=[255, 214, 140, 255], metallicFactor=1.0, roughnessFactor=rough))
+        m.vertex_normals = N[used]
+        sc.add_geometry(m, node_name="D_" + name, geom_name="D_" + name)
+    sc.export(path)
+
+two_part_glb(dm.vertices.view(np.ndarray), dm.faces.view(np.ndarray), N_, NSIDE, f"{OUT}/d_mark.glb")
+two_part_glb(dm.vertices.view(np.ndarray), dm.faces.view(np.ndarray), N_, NSIDE, f"{OUT}/d_mark_mirror.glb", mirror=True)
 
 # ---------------------------------------------------------------- the word
 from fontTools.ttLib import TTFont
@@ -204,6 +217,5 @@ def mirrored(path_in, path_out):
     mm.visual = m.visual
     mm.vertex_normals = n
     mm.export(path_out)
-mirrored(f"{OUT}/d_mark.glb", f"{OUT}/d_mark_mirror.glb")
 mirrored(f"{OUT}/designere_word.glb", f"{OUT}/designere_word_mirror.glb")
 print("mirrors ok")
