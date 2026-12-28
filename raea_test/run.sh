@@ -22,9 +22,10 @@ export WGPU_BACKEND=vulkan VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd
 echo "ICD: $VK_ICD_FILENAMES"
 vulkaninfo --summary 2>&1 | grep -E "deviceName|driverName|apiVersion" || true
 cd "$here"
-render() {  # $@ = raea args; tries headless, then under xvfb
-  RUST_BACKTRACE=1 RAEA_NO_TREE=1 raea "$@" && return 0
-  echo "== headless failed; retrying under xvfb-run"
+render() {  # $@ = raea args; headless first (a nonzero exit can be just the post-render check), xvfb only if nothing was written
+  RUST_BACKTRACE=1 RAEA_NO_TREE=1 raea "$@"; local r=$?
+  [ "$r" = 0 ] || [ -s "$out/designere_raea.mp4" ] && return 0
+  echo "== headless render wrote nothing (rc=$r); retrying under xvfb-run"
   RUST_BACKTRACE=1 RAEA_NO_TREE=1 xvfb-run -a -s "-screen 0 1280x1024x24" raea "$@"
 }
 t3=$(date +%s)

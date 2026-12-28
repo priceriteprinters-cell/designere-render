@@ -15,7 +15,7 @@ const FONTS = `@font-face { font-family: "Playfair Display"; src: url("${staticF
 const MARK = 440;          // the mark's box, px
 const MARK_CY = 640;       // the mark's centre, px from the top
 const TITLE_TOP = 930;     // "Designere"
-const SUB_TOP = 1168;      // "by Sajid Ahmed" (everything ends above y = 1280, the bottom third)
+const SUB_TOP = 1150;      // "by Sajid Ahmed" (everything ends above y = 1280, the bottom third)
 
 function Particles({ f }: { f: number }) {
   const dots = [];
@@ -57,13 +57,13 @@ function Mark({ f }: { f: number }) {
   const ringLen = 2 * Math.PI * 190;
   const ring = ease(f, 4, 42, 0, 1, INOUT);
   const dLen = 80 * 2 + 200 + Math.PI * 100; // stem, two flats, the bowl
-  const dDraw = ease(f, 14, 50, 0, 1, INOUT);
+  const dDraw = ease(f, 12, 50, 0, 1, Easing.inOut(Easing.quad));
   const dFill = ease(f, 46, 64, 0, 0.16);
   const tri = ease(f, 40, 60, 0, 1);
   const triScale = 0.6 + 0.4 * tri + 0.06 * Math.sin(Math.min(1, ease(f, 40, 66, 0, 1)) * Math.PI);
   const glow = ease(f, 30, 70, 0, 1) * (0.85 + 0.15 * Math.sin(f * 0.08));
   const scale = ease(f, 0, 70, 0.9, 1);
-  const shine = ease(f, 96, 128, -260, 260, INOUT);
+  const shine = ease(f, 96, 130, -420, 560, INOUT);
   return (
     <div style={{ position: "absolute", left: (W - MARK) / 2, top: MARK_CY - MARK / 2, width: MARK, height: MARK, transform: `scale(${scale})`, opacity: 1 }}>
       <svg width={MARK} height={MARK} viewBox="0 0 400 400">
@@ -110,10 +110,10 @@ function Title({ f }: { f: number }) {
     const o = ease(f, s, s + 14, 0, 1);
     return <span key={i} style={{ display: "inline-block", transform: `translateY(${y}px)`, opacity: o }}>{ch}</span>;
   });
-  const track = ease(f, 50, 110, 14, 4);
+  const track = ease(f, 50, 110, 10, 2);
   return (
     <div style={{ position: "absolute", left: 60, right: 60, top: TITLE_TOP, textAlign: "center", fontFamily: "Playfair Display",
-      fontWeight: 600, fontSize: 168, lineHeight: 1.1, letterSpacing: track, color: GOLD_LIGHT,
+      fontWeight: 600, fontSize: 148, lineHeight: 1.1, letterSpacing: track, color: GOLD_LIGHT,
       textShadow: "0 0 28px rgba(217,180,90,0.35)", opacity: 1, transform: "scale(1)" }}>{letters}</div>
   );
 }
@@ -122,13 +122,13 @@ function Sub({ f }: { f: number }) {
   const rule = ease(f, 76, 102, 0, 1, INOUT);
   const o = ease(f, 86, 110, 0, 1);
   const y = ease(f, 86, 110, 18, 0);
-  const track = ease(f, 86, 130, 26, 12);
+  const track = ease(f, 86, 130, 22, 10);
   return (
     <>
       <div style={{ position: "absolute", left: W / 2 - 230 * rule, width: 460 * rule, top: SUB_TOP - 26, height: 2,
         background: GOLD, opacity: 0.9 }} />
       <div style={{ position: "absolute", left: 60, right: 60, top: SUB_TOP, textAlign: "center", fontFamily: "Inter",
-        fontWeight: 600, fontSize: 46, letterSpacing: track, color: GOLD, opacity: o, transform: `translateY(${y}px)` }}>
+        fontWeight: 600, fontSize: 54, letterSpacing: track, color: GOLD, opacity: o, transform: `translateY(${y}px)` }}>
         BY SAJID AHMED
       </div>
     </>
