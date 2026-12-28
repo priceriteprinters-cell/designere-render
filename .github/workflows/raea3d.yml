@@ -1,0 +1,61 @@
+name: raea-3d
+# Designere 3D sting on CPU runners (Mesa lavapipe software Vulkan). Frames split across a matrix, then assembled.
+on:
+  workflow_dispatch:
+    inputs:
+      mode: { description: "stills (6 frames, 1 job) or full (150 frames over the matrix)", required: false, default: "stills", type: string }
+      scale: { description: "1, or 2 to supersample 2x and downscale", required: false, default: "1", type: string }
+      shards: { description: "jobs for full mode (<=10)", required: false, default: "10", type: string }
+      stills: { description: "frames for stills mode", required: false, default: "0,30,56,90,120,149", type: string }
+permissions:
+  contents: write
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs: { matrix: "${{ steps.p.outputs.matrix }}" }
+    steps:
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          mode = "${{ inputs.mode }}"; n = int("${{ inputs.shards }}")
+          if mode == "stills":
+              sh = [{"id": 0, "frames": "${{ inputs.stills }}"}]
+          else:
+              sh = [{"id": i, "frames": ",".join(str(f) for f in range(i, 150, n))} for i in range(n)]
+          print("matrix=" + json.dumps({"include": sh}))
+          PY
+  render:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: "${{ fromJSON(needs.plan.outputs.matrix) }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: "raea_test", sparse-checkout-cone-mode: true }
+      - name: Render shard ${{ matrix.id }}
+        run: bash raea_test/run3d.sh "$RUNNER_TEMP/out" "${{ matrix.frames }}" "${{ inputs.scale }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shard-${{ matrix.id }}", path: "${{ runner.temp }}/out", if-no-files-found: ignore }
+  assemble:
+    needs: render
+    if: inputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: "shard-*", path: shards }
+      - name: Encode
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p all && cp shards/*/frames/*.png all/ && ls all | wc -l
+          cat shards/*/timing.txt > timing_all.txt
+          ffmpeg -v error -y -framerate 30 -i all/f%04d.png -c:v libx264 -crf 12 -preset slow -pix_fmt yuv420p -movflags +faststart designere_raea_3d_raw.mp4
+          tar cf frames.tar -C all .
+          ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames -of compact designere_raea_3d_raw.mp4
+      - name: Publish release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG="raea-3d-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$TAG" designere_raea_3d_raw.mp4 frames.tar timing_all.txt --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes "RAEA 3D sting frames (lavapipe, ubuntu-24.04, matrix)"
+          echo "URL: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/designere_raea_3d_raw.mp4" | tee -a "$GITHUB_STEP_SUMMARY"
